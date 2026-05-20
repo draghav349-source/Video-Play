@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="hi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CinePlay — Advanced Video Player</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       CSS VARIABLES — Dark / Light theme tokens
+    ============================================================ */
+    :root {
+      --bg:          #080b10;
+      --surface:     #0f141c;
+      --surface2:    #161d28;
+      --border:      #1e2a3a;
+      --accent:      #00e5ff;
+      --accent2:     #ff4b6e;
+      --text:        #e8edf5;
+      --text-muted:  #5a6a80;
+      --player-bg:   #000;
+      --ctrl-bg:     rgba(8, 11, 16, 0.92);
+      --ctrl-hover:  rgba(0, 229, 255, 0.12);
+      --radius:      14px;
+      --shadow:      0 24px 64px rgba(0,0,0,.7);
+      --font:        'Syne', sans-serif;
+      --mono:        'JetBrains Mono', monospace;
+      --transition:  .2s cubic-bezier(.4,0,.2,1);
+    }
+
+    [data-theme="light"] {
+      --bg:         #f0f4fa;
+      --surface:    #ffffff;
+      --surface2:   #e8edf5;
+      --border:     #d0d8e8;
+      --text:       #0f141c;
+      --text-muted: #8090a8;
+      --ctrl-bg:    rgba(240,244,250,.92);
+      --ctrl-hover: rgba(0,229,255,.1);
+      --shadow:     0 24px 64px rgba(0,80,160,.12);
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem 2rem;
+      transition: background var(--transition), color var(--transition);
+    }
+
+    /* Animated background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ============================================================
+       APP WRAPPER
+    ============================================================ */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    /* ============================================================
+       TOP BAR
+    ============================================================ */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+      gap: .75rem;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: -.02em;
+      color: var(--text);
+    }
+    .logo span { color: var(--accent); }
+
+    .topbar-actions {
+      display: flex;
+      gap: .5rem;
+      align-items: center;
+    }
+
+    /* ============================================================
+       ICON BUTTON (reusable)
+    ============================================================ */
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition);
+      font-size: .9rem;
+    }
+    .icon-btn:hover {
+      background: var(--ctrl-hover);
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: scale(1.08);
+    }
+    .icon-btn.active { color: var(--accent); border-color: var(--accent); }
+
+    /* ============================================================
+       PLAYER CARD
+    ============================================================ */
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    /* ============================================================
+       VIDEO WRAPPER
+    ============================================================ */
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--player-bg);
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* ============================================================
+       BIG PLAY OVERLAY
+    ============================================================ */
+    .play-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity var(--transition);
+      pointer-events: none;
+    }
+    .play-overlay.visible { opacity: 1; }
+
+    .play-overlay-btn {
+      width: 5rem;
+      height: 5rem;
+      border-radius: 50%;
+      background: rgba(0,229,255,.18);
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(8px);
+      transition: transform .15s ease;
+    }
+    .play-overlay-btn svg { width: 2.2rem; height: 2.2rem; fill: var(--accent); }
+    .play-overlay.ripple .play-overlay-btn {
+      animation: ripple .4s ease-out forwards;
+    }
+    @keyframes ripple {
+      0%   { transform: scale(1); opacity: 1; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+
+    /* ============================================================
+       LOADING SPINNER
+    ============================================================ */
+    .loader {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,.5);
+    }
+    .loader.active { display: flex; }
+    .spinner {
+      width: 3rem; height: 3rem;
+      border: 3px solid rgba(0,229,255,.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ============================================================
+       ERROR STATE
+    ============================================================ */
+    .error-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(8,11,16,.9);
+      gap: 1rem;
+      text-align: center;
+      padding: 2rem;
+    }
+    .error-overlay.active { display: flex; }
+    .error-icon { font-size: 3rem; }
+    .error-title {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--accent2);
+    }
+    .error-msg { color: var(--text-muted); font-size: .9rem; }
+    .retry-btn {
+      background: var(--accent2);
+      color: white;
+      border: none;
+      padding: .6rem 1.4rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: var(--font);
+      font-weight: 600;
+      transition: opacity var(--transition);
+    }
+    .retry-btn:hover { opacity: .85; }
+
+    /* ============================================================
+       CONTROLS BAR
+    ============================================================ */
+    .controls {
+      background: var(--ctrl-bg);
+      border-top: 1px solid var(--border);
+      padding: .75rem 1rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+      backdrop-filter: blur(12px);
+    }
+
+    /* PROGRESS ROW */
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+    }
+
+    .time-label {
+      font-family: var(--mono);
+      font-size: .75rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      min-width: 6.5rem;
+    }
+
+    /* ============================================================
+       CUSTOM RANGE INPUT (progress + volume)
+    ============================================================ */
+    .slider-wrap {
+      position: relative;
+      flex: 1;
+      height: 1rem;
+      display: flex;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+      background: transparent;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Webkit track */
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: var(--border);
+    }
+    /* Webkit thumb */
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      margin-top: -5px;
+      box-shadow: 0 0 8px var(--accent);
+      transition: transform .1s;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.3); }
+
+    /* Firefox */
+    input[type="range"]::-moz-range-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: var(--border);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: none;
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Filled track overlay */
+    .slider-fill {
+      position: absolute;
+      left: 0;
+      height: 4px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, var(--accent), #00b8d9);
+      pointer-events: none;
+      z-index: 1;
+      transition: width .05s linear;
+    }
+
+    /* Buffer track */
+    .slider-buffer {
+      position: absolute;
+      left: 0;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255,255,255,.15);
+      pointer-events: none;
+    }
+
+    /* ============================================================
+       BOTTOM CONTROLS ROW
+    ============================================================ */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+    }
+
+    /* Playback speed select */
+    .speed-select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: .75rem;
+      padding: .3rem .5rem;
+      border-radius: 8px;
+      cursor: pointer;
+      outline: none;
+      transition: border-color var(--transition);
+    }
+    .speed-select:hover { border-color: var(--accent); }
+
+    /* Volume wrapper */
+    .volume-wrap {
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+    }
+    .volume-slider-wrap {
+      width: 6rem;
+    }
+
+    /* ============================================================
+       KEYBOARD SHORTCUTS PANEL
+    ============================================================ */
+    .shortcuts-panel {
+      display: none;
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      min-width: 220px;
+      backdrop-filter: blur(12px);
+      z-index: 10;
+      font-size: .82rem;
+    }
+    .shortcuts-panel.open { display: block; }
+    .shortcuts-panel h4 {
+      font-size: .9rem;
+      font-weight: 700;
+      margin-bottom: .75rem;
+      color: var(--accent);
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+    .shortcut-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: .3rem 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .shortcut-row:last-child { border: none; }
+    kbd {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: .15rem .45rem;
+      font-family: var(--mono);
+      font-size: .75rem;
+      color: var(--text);
+    }
+
+    /* ============================================================
+       PLAYLIST
+    ============================================================ */
+    .playlist-section {
+      margin-top: 1.25rem;
+    }
+
+    .playlist-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: .75rem;
+    }
+
+    .playlist-title {
+      font-size: .85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--text-muted);
+    }
+
+    .playlist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: .75rem;
+    }
+
+    .playlist-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all var(--transition);
+      position: relative;
+    }
+    .playlist-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,229,255,.12);
+    }
+    .playlist-item.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(0,229,255,.3);
+    }
+    .playlist-item.active::before {
+      content: '▶';
+      position: absolute;
+      top: .5rem;
+      right: .5rem;
+      color: var(--accent);
+      font-size: .7rem;
+    }
+
+    .playlist-thumb {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+    }
+
+    .playlist-info {
+      padding: .5rem .6rem;
+    }
+    .playlist-name {
+      font-size: .78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .playlist-dur {
+      font-family: var(--mono);
+      font-size: .7rem;
+      color: var(--text-muted);
+      margin-top: .15rem;
+    }
+
+    /* ============================================================
+       URL INPUT SECTION
+    ============================================================ */
+    .url-section {
+      margin-top: 1.25rem;
+      display: flex;
+      gap: .5rem;
+    }
+
+    .url-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: .8rem;
+      padding: .6rem 1rem;
+      border-radius: 10px;
+      outline: none;
+      transition: border-color var(--transition);
+    }
+    .url-input:focus { border-color: var(--accent); }
+    .url-input::placeholder { color: var(--text-muted); }
+
+    .load-btn {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      padding: .6rem 1.2rem;
+      border-radius: 10px;
+      font-family: var(--font);
+      font-weight: 700;
+      font-size: .82rem;
+      cursor: pointer;
+      transition: opacity var(--transition);
+      white-space: nowrap;
+    }
+    .load-btn:hover { opacity: .85; }
+
+    /* ============================================================
+       SEEK TOOLTIP
+    ============================================================ */
+    .seek-tooltip {
+      position: absolute;
+      bottom: 1.6rem;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: .72rem;
+      padding: .25rem .5rem;
+      border-radius: 6px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateX(-50%);
+      transition: opacity .1s;
+      white-space: nowrap;
+      z-index: 5;
+    }
+    .slider-wrap:hover .seek-tooltip { opacity: 1; }
+
+    /* ============================================================
+       SKIP INDICATOR (center screen flash)
+    ============================================================ */
+    .skip-indicator {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .skip-badge {
+      background: rgba(0,0,0,.7);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: .9rem;
+      padding: .4rem .9rem;
+      border-radius: 9999px;
+      border: 1px solid var(--accent);
+      opacity: 0;
+      transform: scale(.8);
+      transition: opacity .15s, transform .15s;
+    }
+    .skip-badge.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 560px) {
+      .topbar { flex-direction: column; align-items: flex-start; }
+      .volume-slider-wrap { width: 5rem; }
+      .playlist-grid { grid-template-columns: repeat(2, 1fr); }
+      .controls-row { gap: .25rem; }
+      .time-label { min-width: auto; font-size: .68rem; }
+      .speed-select { display: none; }
+    }
+
+    @media (max-width: 380px) {
+      .volume-wrap .volume-slider-wrap { display: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- ── TOP BAR ──────────────────────────────────────────── -->
+    <div class="topbar">
+      <div class="logo">🎬 Cine<span>Play</span></div>
+      <div class="topbar-actions">
+        <!-- Keyboard shortcuts toggle -->
+        <button class="icon-btn" id="shortcutToggle" title="Keyboard Shortcuts">⌨</button>
+        <!-- Dark/Light toggle -->
+        <button class="icon-btn" id="themeToggle" title="Theme Toggle">🌙</button>
+      </div>
+    </div>
+
+    <!-- ── KEYBOARD SHORTCUTS PANEL ─────────────────────────── -->
+    <div class="shortcuts-panel" id="shortcutsPanel">
+      <h4>Keyboard Shortcuts</h4>
+      <div class="shortcut-row"><span>Play / Pause</span><kbd>Space</kbd></div>
+      <div class="shortcut-row"><span>Seek Back 5s</span><kbd>←</kbd></div>
+      <div class="shortcut-row"><span>Seek Forward 5s</span><kbd>→</kbd></div>
+      <div class="shortcut-row"><span>Volume Up</span><kbd>↑</kbd></div>
+      <div class="shortcut-row"><span>Volume Down</span><kbd>↓</kbd></div>
+      <div class="shortcut-row"><span>Mute / Unmute</span><kbd>M</kbd></div>
+      <div class="shortcut-row"><span>Fullscreen</span><kbd>F</kbd></div>
+      <div class="shortcut-row"><span>Speed Up</span><kbd>.</kbd></div>
+      <div class="shortcut-row"><span>Speed Down</span><kbd>,</kbd></div>
+    </div>
+
+    <!-- ── PLAYER CARD ───────────────────────────────────────── -->
+    <div class="player-card">
+
+      <!-- Video Wrapper -->
+      <div class="video-wrapper" id="videoWrapper">
+
+        <!-- Main video element
+             playsinline: iOS par inline play karta hai (background support)
+             preload: metadata load karta hai bina full video ke -->
+        <video
+          id="videoEl"
+          playsinline
+          preload="metadata"
+          src=""
+        ></video>
+
+        <!-- Loading Spinner -->
+        <div class="loader" id="loader">
+          <div class="spinner"></div>
+        </div>
+
+        <!-- Big play / pause overlay (click to toggle) -->
+        <div class="play-overlay" id="playOverlay">
+          <div class="play-overlay-btn" id="playOverlayBtn">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+        </div>
+
+        <!-- Skip indicator flash -->
+        <div class="skip-indicator">
+          <div class="skip-badge" id="skipBadge"></div>
+        </div>
+
+        <!-- Error state -->
+        <div class="error-overlay" id="errorOverlay">
+          <div class="error-icon">⚠️</div>
+          <div class="error-title">Video Load Nahi Hua</div>
+          <div class="error-msg" id="errorMsg">
+            Kripaya apna internet connection check karein ya doosra video try karein.
+          </div>
+          <button class="retry-btn" id="retryBtn">🔄 Retry</button>
+        </div>
+
+      </div><!-- /video-wrapper -->
+
+      <!-- ── CONTROLS ──────────────────────────────────────── -->
+      <div class="controls" id="controls">
+
+        <!-- PROGRESS BAR ROW -->
+        <div class="progress-row">
+          <div class="slider-wrap" id="progressWrap">
+            <!-- Buffer bar (background) -->
+            <div class="slider-buffer" id="bufferBar" style="width:0%"></div>
+            <!-- Filled progress (foreground) -->
+            <div class="slider-fill" id="progressFill" style="width:0%"></div>
+            <!-- Range input (actual interactive element) -->
+            <input type="range" id="progressBar" min="0" value="0" step="0.1" aria-label="Seek" />
+            <!-- Tooltip on hover -->
+            <div class="seek-tooltip" id="seekTooltip">0:00</div>
+          </div>
+          <!-- Time display -->
+          <div class="time-label" id="timeLabel">0:00 / 0:00</div>
+        </div>
+
+        <!-- BOTTOM ROW -->
+        <div class="controls-row">
+
+          <!-- LEFT CONTROLS -->
+          <div class="ctrl-group">
+            <!-- Play/Pause button -->
+            <button class="icon-btn" id="playBtn" title="Play/Pause (Space)" style="width:2.5rem;height:2.5rem;font-size:1rem;">
+              ▶
+            </button>
+
+            <!-- Previous track -->
+            <button class="icon-btn" id="prevBtn" title="Previous">⏮</button>
+
+            <!-- Next track -->
+            <button class="icon-btn" id="nextBtn" title="Next">⏭</button>
+
+            <!-- Volume -->
+            <div class="volume-wrap">
+              <button class="icon-btn" id="muteBtn" title="Mute (M)">🔊</button>
+              <div class="slider-wrap volume-slider-wrap">
+                <div class="slider-fill" id="volumeFill" style="width:100%"></div>
+                <input type="range" id="volumeBar" min="0" max="1" step="0.02" value="1" aria-label="Volume" />
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT CONTROLS -->
+          <div class="ctrl-group">
+            <!-- Speed -->
+            <select class="speed-select" id="speedSelect" title="Playback Speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+
+            <!-- Auto-play toggle -->
+            <button class="icon-btn" id="autoplayBtn" title="Auto-play next">🔁</button>
+
+            <!-- Fullscreen -->
+            <button class="icon-btn" id="fullscreenBtn" title="Fullscreen (F)">⛶</button>
+          </div>
+
+        </div><!-- /controls-row -->
+      </div><!-- /controls -->
+    </div><!-- /player-card -->
+
+    <!-- ── URL INPUT ─────────────────────────────────────────── -->
+    <div class="url-section">
+      <input
+        class="url-input"
+        id="urlInput"
+        type="url"
+        placeholder="Video URL paste karein (MP4, WebM, OGG…)"
+        aria-label="Video URL"
+      />
+      <button class="load-btn" id="loadBtn">▶ Load</button>
+    </div>
+
+    <!-- ── PLAYLIST ───────────────────────────────────────────── -->
+    <div class="playlist-section">
+      <div class="playlist-header">
+        <span class="playlist-title">📋 Playlist</span>
+      </div>
+      <div class="playlist-grid" id="playlistGrid">
+        <!-- Playlist items inject hote hain JS se -->
+      </div>
+    </div>
+
+  </div><!-- /app -->
+
+  <!-- ===========================================================
+       JAVASCRIPT — Modular & Commented
+  =========================================================== -->
+  <script>
+  (() => {
+    'use strict';
+
+    // ── STORAGE KEY ────────────────────────────────────────────
+    const STORAGE_KEY = 'cineplay_v1';
+
+    // ── SAMPLE PLAYLIST DATA ───────────────────────────────────
+    // Apni videos yahan add karein
+    const PLAYLIST = [
+      {
+        name: 'Big Buck Bunny',
+        src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+        emoji: '🐰',
+        duration: '9:56'
+      },
+      {
+        name: 'Elephant Dream',
+        src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+        emoji: '🐘',
+        duration: '10:54'
+      },
+      {
+        name: 'For Bigger Blazes',
+        src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+        emoji: '🔥',
+        duration: '0:15'
+      },
+      {
+        name: 'Subaru Outback',
+        src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4',
+        emoji: '🚗',
+        duration: '0:55'
+      }
+    ];
+
+    // ── DOM REFERENCES ─────────────────────────────────────────
+    const video        = document.getElementById('videoEl');
+    const wrapper      = document.getElementById('videoWrapper');
+    const playBtn      = document.getElementById('playBtn');
+    const playOverlay  = document.getElementById('playOverlay');
+    const playOverlayBtn = document.getElementById('playOverlayBtn');
+    const progressBar  = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    const bufferBar    = document.getElementById('bufferBar');
+    const progressWrap = document.getElementById('progressWrap');
+    const timeLabel    = document.getElementById('timeLabel');
+    const seekTooltip  = document.getElementById('seekTooltip');
+    const volumeBar    = document.getElementById('volumeBar');
+    const volumeFill   = document.getElementById('volumeFill');
+    const muteBtn      = document.getElementById('muteBtn');
+    const fullscreenBtn= document.getElementById('fullscreenBtn');
+    const speedSelect  = document.getElementById('speedSelect');
+    const autoplayBtn  = document.getElementById('autoplayBtn');
+    const prevBtn      = document.getElementById('prevBtn');
+    const nextBtn      = document.getElementById('nextBtn');
+    const loader       = document.getElementById('loader');
+    const errorOverlay = document.getElementById('errorOverlay');
+    const errorMsg     = document.getElementById('errorMsg');
+    const retryBtn     = document.getElementById('retryBtn');
+    const themeToggle  = document.getElementById('themeToggle');
+    const shortcutToggle = document.getElementById('shortcutToggle');
+    const shortcutsPanel = document.getElementById('shortcutsPanel');
+    const playlistGrid = document.getElementById('playlistGrid');
+    const urlInput     = document.getElementById('urlInput');
+    const loadBtn      = document.getElementById('loadBtn');
+    const skipBadge    = document.getElementById('skipBadge');
+
+    // ── STATE ──────────────────────────────────────────────────
+    let currentIndex = 0;
+    let autoplay     = false;
+    let isMuted      = false;
+    let skipTimer    = null;
+
+    // ── HELPERS ────────────────────────────────────────────────
+
+    /** Seconds ko "m:ss" format mein convert karta hai */
+    function fmtTime(s) {
+      if (!isFinite(s) || isNaN(s)) return '0:00';
+      const m = Math.floor(s / 60);
+      const sec = Math.floor(s % 60).toString().padStart(2, '0');
+      return `${m}:${sec}`;
+    }
+
+    /** Range input ko filled percentage ke saath update karta hai */
+    function setSliderFill(input, fillEl, pct) {
+      fillEl.style.width = pct + '%';
+      input.style.background = 'transparent'; // CSS handles via overlay
+    }
+
+    /** Center mein skip badge dikhata hai */
+    function flashSkip(label) {
+      skipBadge.textContent = label;
+      skipBadge.classList.add('show');
+      clearTimeout(skipTimer);
+      skipTimer = setTimeout(() => skipBadge.classList.remove('show'), 900);
+    }
+
+    // ── STORAGE — Persistence Logic ───────────────────────────
+
+    /** localStorage se saved state load karta hai */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch { return {}; }
+    }
+
+    /** Current playback state localStorage mein save karta hai */
+    function saveState() {
+      const state = {
+        index:  currentIndex,
+        time:   video.currentTime,
+        volume: video.volume,
+        muted:  video.muted,
+        speed:  video.playbackRate,
+        theme:  document.documentElement.getAttribute('data-theme'),
+        autoplay
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // ── PLAYLIST LOGIC ─────────────────────────────────────────
+
+    /** Playlist UI render karta hai */
+    function renderPlaylist() {
+      playlistGrid.innerHTML = '';
+      PLAYLIST.forEach((item, i) => {
+        const el = document.createElement('div');
+        el.className = 'playlist-item' + (i === currentIndex ? ' active' : '');
+        el.innerHTML = `
+          <div class="playlist-thumb">${item.emoji}</div>
+          <div class="playlist-info">
+            <div class="playlist-name">${item.name}</div>
+            <div class="playlist-dur">${item.duration}</div>
+          </div>
+        `;
+        el.addEventListener('click', () => loadTrack(i));
+        playlistGrid.appendChild(el);
+      });
+    }
+
+    /** Playlist item ko active mark karta hai */
+    function updatePlaylistActive() {
+      document.querySelectorAll('.playlist-item').forEach((el, i) => {
+        el.classList.toggle('active', i === currentIndex);
+      });
+    }
+
+    /** Index ke basis par track load karta hai */
+    function loadTrack(index, resumeTime = 0) {
+      currentIndex = Math.max(0, Math.min(index, PLAYLIST.length - 1));
+      video.src = PLAYLIST[currentIndex].src;
+      video.load();
+      updatePlaylistActive();
+      hideError();
+
+      // Agar resume time diya gaya ho
+      if (resumeTime > 0) {
+        video.addEventListener('loadedmetadata', () => {
+          video.currentTime = resumeTime;
+        }, { once: true });
+      }
+      video.play().catch(() => { /* autoplay policy block — user gesture needed */ });
+      updateMediaSession();
+    }
+
+    // ── PLAY / PAUSE ──────────────────────────────────────────
+
+    /** Video play/pause toggle */
+    function togglePlay() {
+      if (video.readyState < 2) return;
+      if (video.paused) {
+        video.play();
+      } else {
+        video.pause();
+      }
+    }
+
+    /** Play button aur overlay icon update karta hai */
+    function updatePlayUI() {
+      const playing = !video.paused;
+      playBtn.textContent = playing ? '⏸' : '▶';
+
+      // Overlay: paused par dikhta hai
+      if (!playing) {
+        playOverlay.classList.add('visible');
+      } else {
+        playOverlay.classList.remove('visible');
+        playOverlay.classList.remove('ripple');
+      }
+
+      // SVG icon update
+      const svg = playOverlayBtn.querySelector('svg path');
+      if (svg) svg.setAttribute('d', playing ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
+    }
+
+    // ── SEEK LOGIC ────────────────────────────────────────────
+
+    /** Progress bar value se video seek karta hai */
+    function onSeekInput() {
+      const pct = progressBar.value;
+      progressFill.style.width = pct + '%';
+      video.currentTime = (pct / 100) * (video.duration || 0);
+    }
+
+    /** Mouse move par seek tooltip update karta hai */
+    function onProgressMouseMove(e) {
+      const rect = progressWrap.getBoundingClientRect();
+      const pct  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const t    = pct * (video.duration || 0);
+      seekTooltip.textContent = fmtTime(t);
+      seekTooltip.style.left  = (pct * 100) + '%';
+    }
+
+    /** ±5 second seek shortcut */
+    function seekBy(delta) {
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+      flashSkip(delta > 0 ? `+${delta}s ▶▶` : `${delta}s ◀◀`);
+    }
+
+    // ── VOLUME ────────────────────────────────────────────────
+
+    /** Volume update karta hai */
+    function setVolume(val) {
+      video.volume = Math.max(0, Math.min(1, val));
+      volumeBar.value = video.volume;
+      volumeFill.style.width = (video.volume * 100) + '%';
+      isMuted = video.volume === 0;
+      muteBtn.textContent = isMuted ? '🔇' : (video.volume < 0.5 ? '🔉' : '🔊');
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      video.muted = isMuted;
+      muteBtn.textContent = isMuted ? '🔇' : (video.volume < 0.5 ? '🔉' : '🔊');
+    }
+
+    // ── SPEED ─────────────────────────────────────────────────
+
+    const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+    function changeSpeedBy(dir) {
+      const idx = SPEEDS.indexOf(video.playbackRate);
+      const next = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, idx + dir))];
+      video.playbackRate = next;
+      speedSelect.value  = next;
+      flashSkip(`${next}×`);
+    }
+
+    // ── FULLSCREEN ────────────────────────────────────────────
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        (wrapper.requestFullscreen || wrapper.webkitRequestFullscreen).call(wrapper);
+      } else {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenBtn.textContent = document.fullscreenElement ? '⛶' : '⛶';
+      fullscreenBtn.classList.toggle('active', !!document.fullscreenElement);
+    });
+
+    // ── ERROR HANDLING ────────────────────────────────────────
+
+    function showError(msg) {
+      errorMsg.textContent  = msg || 'Video load karne mein problem aayi. Retry karein.';
+      errorOverlay.classList.add('active');
+    }
+    function hideError() {
+      errorOverlay.classList.remove('active');
+    }
+
+    // ── MEDIA SESSION API (background playability) ─────────────
+    /**
+     * Media Session API: OS notification center / lock screen controls
+     * enable karta hai jab tab background mein ho ya screen off ho.
+     */
+    function updateMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      const track = PLAYLIST[currentIndex];
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title:  track?.name || 'CinePlay',
+        artist: 'CinePlay Player',
+        album:  'Playlist',
+      });
+      navigator.mediaSession.setActionHandler('play',          () => video.play());
+      navigator.mediaSession.setActionHandler('pause',         () => video.pause());
+      navigator.mediaSession.setActionHandler('previoustrack', () => loadTrack(currentIndex - 1));
+      navigator.mediaSession.setActionHandler('nexttrack',     () => loadTrack(currentIndex + 1));
+      navigator.mediaSession.setActionHandler('seekbackward',  () => seekBy(-10));
+      navigator.mediaSession.setActionHandler('seekforward',   () => seekBy(10));
+    }
+
+    // ── THEME ─────────────────────────────────────────────────
+
+    function toggleTheme() {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      themeToggle.textContent = next === 'dark' ? '🌙' : '☀️';
+      saveState();
+    }
+
+    // ── KEYBOARD SHORTCUTS ────────────────────────────────────
+
+    document.addEventListener('keydown', (e) => {
+      // Input field focus mein keyboard shortcuts skip karein
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+      switch (e.key) {
+        case ' ':
+        case 'k':
+          e.preventDefault();
+          togglePlay();
+          // Click ripple animation
+          playOverlay.classList.add('visible');
+          setTimeout(() => playOverlay.classList.add('ripple'), 10);
+          setTimeout(() => {
+            playOverlay.classList.remove('ripple');
+            updatePlayUI();
+          }, 450);
+          break;
+        case 'ArrowLeft':  e.preventDefault(); seekBy(-5);  break;
+        case 'ArrowRight': e.preventDefault(); seekBy(5);   break;
+        case 'ArrowUp':    e.preventDefault(); setVolume(video.volume + 0.1); break;
+        case 'ArrowDown':  e.preventDefault(); setVolume(video.volume - 0.1); break;
+        case 'm': case 'M': toggleMute(); break;
+        case 'f': case 'F': toggleFullscreen(); break;
+        case '.': changeSpeedBy(1);  break;
+        case ',': changeSpeedBy(-1); break;
+      }
+    });
+
+    // ── VIDEO EVENT LISTENERS ─────────────────────────────────
+
+    /** Time update: progress bar aur time label update karta hai */
+    video.addEventListener('timeupdate', () => {
+      if (!video.duration) return;
+      const pct = (video.currentTime / video.duration) * 100;
+      progressBar.value = pct;
+      setSliderFill(progressBar, progressFill, pct);
+      timeLabel.textContent = `${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`;
+      saveState(); // Har second progress save karta hai
+    });
+
+    /** Buffered data update */
+    video.addEventListener('progress', () => {
+      if (!video.duration || !video.buffered.length) return;
+      const buffered = video.buffered.end(video.buffered.length - 1);
+      bufferBar.style.width = (buffered / video.duration * 100) + '%';
+    });
+
+    /** Metadata load hone par progressBar max set karta hai */
+    video.addEventListener('loadedmetadata', () => {
+      progressBar.max = 100;
+    });
+
+    video.addEventListener('play',   () => { loader.classList.remove('active'); updatePlayUI(); });
+    video.addEventListener('pause',  updatePlayUI);
+    video.addEventListener('waiting', () => loader.classList.add('active'));
+    video.addEventListener('canplay', () => loader.classList.remove('active'));
+
+    /** Video khatam hone par auto-next */
+    video.addEventListener('ended', () => {
+      updatePlayUI();
+      if (autoplay && currentIndex < PLAYLIST.length - 1) {
+        setTimeout(() => loadTrack(currentIndex + 1), 800);
+      }
+    });
+
+    /** Error handler */
+    video.addEventListener('error', () => {
+      loader.classList.remove('active');
+      const err = video.error;
+      let msg = 'Video load nahi hua.';
+      if (err) {
+        switch (err.code) {
+          case 1: msg = 'Video load aborted ho gaya.'; break;
+          case 2: msg = 'Network error: Internet connection check karein.'; break;
+          case 3: msg = 'Video decode error: format supported nahi hai.'; break;
+          case 4: msg = 'Video source nahi mili ya format support nahi karta.'; break;
+        }
+      }
+      showError(msg);
+    });
+
+    // ── CONTROL EVENT LISTENERS ───────────────────────────────
+
+    wrapper.addEventListener('click', (e) => {
+      if (e.target === video || e.target === wrapper) togglePlay();
+    });
+
+    playBtn.addEventListener('click', togglePlay);
+
+    progressBar.addEventListener('input', onSeekInput);
+    progressWrap.addEventListener('mousemove', onProgressMouseMove);
+
+    volumeBar.addEventListener('input', () => setVolume(Number(volumeBar.value)));
+    muteBtn.addEventListener('click', toggleMute);
+
+    speedSelect.addEventListener('change', () => {
+      video.playbackRate = Number(speedSelect.value);
+    });
+
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+    prevBtn.addEventListener('click', () => {
+      if (currentIndex > 0) loadTrack(currentIndex - 1);
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentIndex < PLAYLIST.length - 1) loadTrack(currentIndex + 1);
+    });
+
+    autoplayBtn.addEventListener('click', () => {
+      autoplay = !autoplay;
+      autoplayBtn.classList.toggle('active', autoplay);
+      autoplayBtn.title = autoplay ? 'Auto-play: ON' : 'Auto-play: OFF';
+    });
+
+    retryBtn.addEventListener('click', () => {
+      hideError();
+      video.load();
+      video.play().catch(() => {});
+    });
+
+    themeToggle.addEventListener('click', toggleTheme);
+    shortcutToggle.addEventListener('click', () => {
+      shortcutsPanel.classList.toggle('open');
+      shortcutToggle.classList.toggle('active');
+    });
+
+    // URL Load button
+    loadBtn.addEventListener('click', () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      // Custom URL ko playlist mein add karna
+      PLAYLIST.unshift({ name: 'Custom Video', src: url, emoji: '🎥', duration: '--:--' });
+      currentIndex = 0;
+      renderPlaylist();
+      loadTrack(0);
+      urlInput.value = '';
+    });
+
+    // Enter key for URL input
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') loadBtn.click();
+    });
+
+    // ── VISIBILITY CHANGE (Background Playback) ───────────────
+    /**
+     * Page visibility change hone par (tab switch ya screen off)
+     * Media Session API already background playback handle karta hai.
+     * Yahan sirf media session position update karte hain.
+     */
+    document.addEventListener('visibilitychange', () => {
+      if ('mediaSession' in navigator && video.duration) {
+        navigator.mediaSession.setPositionState({
+          duration:     video.duration,
+          playbackRate: video.playbackRate,
+          position:     video.currentTime,
+        });
+      }
+    });
+
+    // ── INIT ──────────────────────────────────────────────────
+
+    /** App initialize karta hai saved state se */
+    function init() {
+      const state = loadState();
+
+      // Theme restore
+      if (state.theme) {
+        document.documentElement.setAttribute('data-theme', state.theme);
+        themeToggle.textContent = state.theme === 'dark' ? '🌙' : '☀️';
+      }
+
+      // Volume restore
+      const vol = state.volume !== undefined ? state.volume : 1;
+      video.volume = vol;
+      volumeBar.value = vol;
+      volumeFill.style.width = (vol * 100) + '%';
+
+      // Speed restore
+      if (state.speed) {
+        video.playbackRate = state.speed;
+        speedSelect.value  = state.speed;
+      }
+
+      // Auto-play restore
+      autoplay = !!state.autoplay;
+      autoplayBtn.classList.toggle('active', autoplay);
+
+      // Playlist render
+      renderPlaylist();
+
+      // Track + time restore (resume functionality)
+      const idx  = state.index !== undefined ? state.index : 0;
+      const time = state.time  || 0;
+      loadTrack(idx, time);
+
+      // Initial play overlay
+      playOverlay.classList.add('visible');
+      updateMediaSession();
+    }
+
+    init();
+
+  })();
+  </script>
+</body>
+</html>
